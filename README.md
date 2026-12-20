@@ -1,0 +1,38 @@
+# Blindfold Chess Trainer
+
+A phone-first installable web app (PWA) for chess visualization and blindfold training.
+Built with Vite, React, TypeScript and chess.js. Data syncs through Firebase (Auth and Firestore), and the app is hosted on Firebase Hosting.
+
+- **Retention**: a real position flashes up, then you answer questions about it. You can filter by piece count.
+- **Puzzles**: Lichess puzzles solved blind in three levels (look then hide, timed flash, piece list only). Each level has its own rating.
+- **Games**: a log of blindfold games against bots (bot rating, moves between reveals, result).
+- **Progress**: ratings, accuracy and game history over time, plus a daily "what next" plan.
+
+## One-time Firebase setup (project `blindfold-chess-app`)
+
+1. Firebase console → **Project settings → Your apps → Add app → Web**. Name it, skip Hosting there, and copy the config values.
+2. `copy .env.example .env`, then fill in the values.
+3. **Build → Authentication → Get started → Sign-in method → Google → Enable**.
+4. **Build → Firestore Database → Create database** (production mode, any region near you).
+5. Deploy (this also publishes `firestore.rules`, which let each user read and write only their own data):
+   ```
+   npx firebase-tools login
+   npm run deploy
+   ```
+6. On the phone, open `https://blindfold-chess-app.web.app` in Chrome, then use **⋮ → Install app** (on iPhone: Safari → Share → Add to Home Screen). Sign in under Settings on each device.
+
+## Updating
+
+Run `npm run deploy`. The installed app checks for a new version each time it comes to the foreground and shows **"A new version is ready → Update"**. Nothing needs reinstalling.
+
+## Development
+
+```
+npm install
+npm run dev        # http://localhost:5173, also on your LAN for phone testing
+npm run puzzles    # re-sample public/puzzles.json from the Lichess puzzle DB (streams ~25 MB)
+```
+
+Without a `.env`, the app runs local-only and stores data in the browser. Anything you record before signing in is uploaded on your first sign-in.
+
+Credits: puzzles from the [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0). Pieces are the cburnett set (via lichess chessground, GPL-3.0+).
