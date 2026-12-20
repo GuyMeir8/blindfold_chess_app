@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Chess, type Move, type Square } from 'chess.js';
 import { Board, type Mark } from '../components/Board';
 import { Countdown, PieceList, Segmented, Stepper, TurnLine } from '../components/Common';
@@ -6,7 +6,8 @@ import { MoveInput } from '../components/MoveInput';
 import { newId, useData } from '../lib/data';
 import { nextPuzzle, type Puzzle } from '../lib/puzzles';
 import { currentRating } from '../lib/rating';
-import { puzzlePlan } from '../lib/recommend';
+import { LineChart } from '../components/LineChart';
+import { puzzleRatingHistory } from '../lib/rating';
 import { PUZZLE_MODES, type PuzzleAttempt, type PuzzleMode } from '../lib/types';
 
 type Phase = 'setup' | 'view' | 'solve' | 'result';
@@ -25,10 +26,13 @@ export function numbered(fen: string, sans: string[]): string {
   return parts.join(' ');
 }
 
-export function Puzzles({ initialMode }: { initialMode?: PuzzleMode }) {
+/** Remembers the chosen mode while the app is open. */
+let lastMode: PuzzleMode = 'study';
+
+export function Puzzles() {
   const { settings, updateSettings, attempts, addAttempt } = useData();
-  const plan = puzzlePlan(attempts);
-  const [mode, setMode] = useState<PuzzleMode>(initialMode ?? plan.mode);
+  const [mode, setModeState] = useState<PuzzleMode>(lastMode);
+  const setMode = (m: PuzzleMode) => { lastMode = m; setModeState(m); };
   const [phase, setPhase] = useState<Phase>('setup');
   const [p, setP] = useState<Puzzle | null>(null);
   const [fen, setFen] = useState('');
@@ -40,7 +44,6 @@ export function Puzzles({ initialMode }: { initialMode?: PuzzleMode }) {
   const t0 = useRef(0);
   const viewSecs = useRef<number | undefined>(undefined);
 
-  useEffect(() => { if (initialMode) setMode(initialMode); }, [initialMode]);
 
   const rating = currentRating(attempts, mode);
   const orientation = (p?.fen.split(' ')[1] ?? 'w') as 'w' | 'b';
@@ -101,7 +104,7 @@ export function Puzzles({ initialMode }: { initialMode?: PuzzleMode }) {
             const n = attempts.filter(a => a.kind === 'puzzle' && a.mode === m.id).length;
             return (
               <button key={m.id} className={`mode-card ${mode === m.id ? 'on' : ''}`} onClick={() => setMode(m.id)}>
-                <div className="mc-top"><span className="mc-level">Level {i + 1}</span>{plan.mode === m.id && <span className="tag">suggested</span>}</div>
+                <div className="mc-top"><span className="mc-level">Level {i + 1}</span></div>
                 <div className="mc-name">{m.name}</div>
                 <div className="mc-desc">{m.desc}</div>
                 <div className="mc-rating"><b>{currentRating(attempts, m.id)}</b> <span className="muted">{n ? `${n} solved or tried` : 'not started'}</span></div>
@@ -109,7 +112,7 @@ export function Puzzles({ initialMode }: { initialMode?: PuzzleMode }) {
             );
           })}
         </div>
-        <div className="muted small plan-reason">{plan.reason}</div>
+        <PuzzleHistory mode={mode} />
         {mode === 'flash' && (
           <div className="field row"><label>Board shown for</label>
             <Stepper value={settings.flashSeconds} min={1} max={30} onChange={v => updateSettings({ flashSeconds: v })} suffix="s" /></div>
@@ -212,5 +215,21 @@ function PuzzleResult({ p, played, result, after, onNext, onSetup }: {
         <button className="btn primary" onClick={onNext}>Next puzzle</button>
       </div>
     </div>
+  );
+}
+
+function PuzzleHistory({ mode }: { mode: PuzzleMode }) {
+  const { attempts } = useData();
+  const xs = attempts.filter((a): a is PuzzleAttempt => a.kind === 'puzzle' && a.mode === mode).sort((a, b) => a.ts - b.ts);
+  const h = puzzleRatingHistory(attempts, mode);
+  return (
+    <section className="card">
+      <div className="section-head"><h2>{PUZZLE_MODES.find(m => m.id === mode)!.short}: history</h2><span className="muted small">{xs.length} puzzle{xs.length === 1 ? '' : 's'}</span></div>
+      <LineChart height={170} dots={xs.length < 25} series={[
+        { name: 'Your rating', color: 'var(--series-1)', points: h.map((p, i) => ({ x: p.ts, y: p.rating, note: `${xs[i].success ? '✓' : '✗'} puzzle ${xs[i].puzzleRating}` })) },
+        { name: 'Solved, last 10', color: 'var(--series-2)', relative: true, format: v => `${Math.round(v)}%`,
+          points: xs.map((a, i) => { const w = xs.slice(Math.max(0, i - 9), i + 1); return { x: a.ts, y: Math.round(w.filter(x => x.success).length / w.length * 100) }; }) },
+      ]} />
+    </section>
   );
 }

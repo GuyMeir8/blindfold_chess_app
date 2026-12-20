@@ -2,21 +2,13 @@ import { useState } from 'react';
 import { LineChart, type Series } from '../components/LineChart';
 import { useData } from '../lib/data';
 import { puzzleRatingHistory } from '../lib/rating';
-import { PIECE_BANDS, bandOf, revealLabel, visionAcc, visionSessions } from '../lib/recommend';
+import { PIECE_BANDS, bandOf, revealLabel, visionAcc, visionSessions } from '../lib/stats';
 import { PUZZLE_MODES, VISION_DRILLS, type Attempt, type RetentionAttempt } from '../lib/types';
 
 export const MODE_COLORS = { study: 'var(--series-1)', flash: 'var(--series-2)', list: 'var(--series-3)' } as const;
 
 const dayKey = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
 
-export function streak(ts: number[]): number {
-  const days = new Set(ts.map(dayKey));
-  let n = 0;
-  const d = new Date();
-  if (!days.has(dayKey(d.getTime()))) d.setDate(d.getDate() - 1); // today not done yet: count from yesterday
-  while (days.has(dayKey(d.getTime()))) { n++; d.setDate(d.getDate() - 1); }
-  return n;
-}
 
 function Section({ title, children, table }: { title: string; children: React.ReactNode; table?: React.ReactNode }) {
   const [showTable, setShowTable] = useState(false);
@@ -70,8 +62,7 @@ export function Progress() {
   return (
     <div className="screen">
       <h1>Progress</h1>
-      <div className="stat-row">
-        <div className="stat"><b>{streak(allTs)}</b><span>day streak</span></div>
+      <div className="stat-row two">
         <div className="stat"><b>{weekCount}</b><span>this week</span></div>
         <div className="stat"><b>{attempts.length + games.length}</b><span>all time</span></div>
       </div>

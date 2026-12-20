@@ -29,9 +29,3 @@ export function currentRating(attempts: Attempt[], mode: PuzzleMode): number {
   return h.length ? h[h.length - 1].rating : START_RATING;
 }
 
-export function ratingDelta(attempts: Attempt[], mode: PuzzleMode, sinceTs: number): number {
-  const h = puzzleRatingHistory(attempts, mode);
-  if (!h.length) return 0;
-  const before = [...h].reverse().find(p => p.ts < sinceTs);
-  return h[h.length - 1].rating - (before ? before.rating : START_RATING);
-}

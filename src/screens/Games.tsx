@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Segmented, Stepper } from '../components/Common';
 import { newId, useData } from '../lib/data';
-import { REVEAL_LADDER, gamePlan, revealLabel } from '../lib/recommend';
+import { LineChart } from '../components/LineChart';
+import { REVEAL_LADDER, revealLabel } from '../lib/stats';
 import type { GameLog, GameResult } from '../lib/types';
 
 const today = () => {
@@ -9,17 +10,17 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-export function Games({ openForm }: { openForm?: boolean }) {
+export function Games() {
   const { games, saveGame, deleteGame } = useData();
-  const plan = gamePlan(games);
-  const [editing, setEditing] = useState<GameLog | null>(() => openForm ? blank() : null);
+  const [editing, setEditing] = useState<GameLog | null>(null);
   const sorted = [...games].sort((a, b) => b.date.localeCompare(a.date) || b.ts - a.ts);
 
+  /** A new game starts from the last one's settings. */
   function blank(): GameLog {
     const last = [...games].sort((a, b) => b.ts - a.ts)[0];
     return {
-      id: newId(), ts: Date.now(), date: today(), bot: last?.bot ?? 'Stockfish', botRating: plan.botRating,
-      color: last ? (last.color === 'w' ? 'b' : 'w') : 'w', revealEvery: plan.revealEvery, reveals: 0,
+      id: newId(), ts: Date.now(), date: today(), bot: last?.bot ?? 'Stockfish', botRating: last?.botRating ?? 1500,
+      color: last ? (last.color === 'w' ? 'b' : 'w') : 'w', revealEvery: last?.revealEvery ?? 5, reveals: 0,
       result: 'win', moves: 40, notes: '',
     };
   }
@@ -36,12 +37,8 @@ export function Games({ openForm }: { openForm?: boolean }) {
   return (
     <div className="screen">
       <h1>Blindfold games</h1>
-      <div className="card plan">
-        <div className="card-kicker">Next game</div>
-        <div className="card-title">Bot {plan.botRating} · {revealLabel(plan.revealEvery)}</div>
-        <div className="muted small">{plan.reason}</div>
-        <button className="btn primary" onClick={() => setEditing(blank())}>Log a game</button>
-      </div>
+      <button className="btn primary block big" onClick={() => setEditing(blank())}>Log a game</button>
+      <GameHistory games={games} />
       {recent.length > 0 && (
         <div className="stat-row">
           <div className="stat"><b>{sorted.length}</b><span>games</span></div>
@@ -102,5 +99,23 @@ function GameForm({ initial, bots, onSave, onCancel, onDelete }: {
       <button className="btn primary block big" onClick={() => onSave({ ...g, ts: g.ts || Date.now() })}>Save</button>
       {onDelete && <button className="btn ghost block danger" onClick={() => { if (confirm('Delete this game?')) onDelete(); }}>Delete game</button>}
     </div>
+  );
+}
+
+function GameHistory({ games }: { games: GameLog[] }) {
+  const gs = [...games].sort((a, b) => a.date.localeCompare(b.date) || a.ts - b.ts);
+  const x = (g: GameLog) => new Date(g.date + 'T12:00').getTime() + (g.ts % 1000);
+  return (
+    <section className="card">
+      <div className="section-head"><h2>History</h2><span className="muted small">{gs.length} game{gs.length === 1 ? '' : 's'}</span></div>
+      <LineChart height={170} dots series={[
+        { name: 'Bot rating', color: 'var(--series-1)', points: gs.map(g => ({
+          x: x(g), y: g.botRating, shape: g.result === 'win' ? 'filled' : g.result === 'loss' ? 'hollow' : 'half',
+          note: `${g.result}, ${revealLabel(g.revealEvery)}` })) },
+        { name: 'Moves between peeks', color: 'var(--series-2)', relative: true, format: v => v >= 40 ? 'never' : `${v}`,
+          points: gs.map(g => ({ x: x(g), y: g.revealEvery || 40 })) },
+      ]} />
+      <div className="legend small-legend"><span><i className="dot-filled" />win</span><span><i className="dot-half" />draw</span><span><i className="dot-hollow" />loss</span></div>
+    </section>
   );
 }

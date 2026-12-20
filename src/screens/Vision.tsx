@@ -3,7 +3,8 @@ import type { Square } from 'chess.js';
 import { Board, type Mark } from '../components/Board';
 import { Segmented } from '../components/Common';
 import { newId, useData } from '../lib/data';
-import { visionAcc, visionPlan, visionSessions } from '../lib/recommend';
+import { LineChart } from '../components/LineChart';
+import { visionAcc, visionSessions } from '../lib/stats';
 import { VISION_DRILLS, type VisionAttempt, type VisionDrill } from '../lib/types';
 import { KNIGHT_MOVES, ROUNDS, isKnightMove, knightDistances, makeSession, type Round } from '../lib/vision';
 
@@ -11,10 +12,13 @@ type Phase = 'menu' | 'run' | 'done';
 
 interface Answer { ok: boolean; note?: string; text: string; marks?: Partial<Record<Square, Mark>> }
 
-export function Vision({ initialDrill }: { initialDrill?: VisionDrill }) {
+/** Remembers the chosen drill while the app is open. */
+let lastDrill: VisionDrill = 'find';
+
+export function Vision() {
   const { attempts, settings, updateSettings, addAttempt } = useData();
-  const plan = visionPlan(attempts);
-  const [drill, setDrill] = useState<VisionDrill>(initialDrill ?? plan.drill);
+  const [drill, setDrillState] = useState<VisionDrill>(lastDrill);
+  const setDrill = (d: VisionDrill) => { lastDrill = d; setDrillState(d); };
   const [phase, setPhase] = useState<Phase>('menu');
   const [rounds, setRounds] = useState<Round[]>([]);
   const [idx, setIdx] = useState(0);
@@ -124,14 +128,14 @@ export function Vision({ initialDrill }: { initialDrill?: VisionDrill }) {
             const last = xs[xs.length - 1];
             return (
               <button key={d.id} className={`mode-card ${drill === d.id ? 'on' : ''}`} onClick={() => setDrill(d.id)}>
-                <div className="mc-top"><span className="mc-name">{d.name}</span>{plan.drill === d.id && <span className="tag">suggested</span>}</div>
+                <div className="mc-top"><span className="mc-name">{d.name}</span></div>
                 <div className="mc-desc">{d.desc}</div>
                 <div className="muted small">{last ? `Last: ${Math.round(visionAcc([last]) * 100)}% · ${xs.length} session${xs.length > 1 ? 's' : ''}` : `Not tried · ${ROUNDS[d.id]} rounds`}</div>
               </button>
             );
           })}
         </div>
-        <div className="muted small plan-reason">{plan.reason}</div>
+        <VisionHistory drill={drill} />
         {drill === 'find' && <>
           <div className="field row">
             <label>Board from</label>
@@ -234,5 +238,21 @@ export function Vision({ initialDrill }: { initialDrill?: VisionDrill }) {
         <button className="btn primary block big" onClick={() => advance(results)}>{idx + 1 >= rounds.length ? 'See results' : 'Next'}</button>
       )}
     </div>
+  );
+}
+
+function VisionHistory({ drill }: { drill: VisionDrill }) {
+  const { attempts } = useData();
+  const xs = visionSessions(attempts, drill);
+  const note = (x: (typeof xs)[number]) => drill === 'knight' && x.moves ? `${x.upTo ? 'up to ' : ''}${x.moves} moves` : undefined;
+  return (
+    <section className="card">
+      <div className="section-head"><h2>{VISION_DRILLS.find(d => d.id === drill)!.name}: history</h2><span className="muted small">{xs.length} session{xs.length === 1 ? '' : 's'}</span></div>
+      <LineChart height={170} dots={xs.length < 25} yMin={0} yMax={100} yFormat={v => `${Math.round(v)}%`} series={[
+        { name: 'Accuracy', color: 'var(--series-1)', points: xs.map(x => ({ x: x.ts, y: Math.round(visionAcc([x]) * 100), note: note(x) })) },
+        { name: 'Time per round', color: 'var(--series-2)', relative: true, format: v => `${v.toFixed(1)}s`,
+          points: xs.map(x => ({ x: x.ts, y: Math.round(x.durationMs / 100 / x.rounds) / 10 })) },
+      ]} />
+    </section>
   );
 }

@@ -4,7 +4,8 @@ import { Board, PieceIcon, type Mark } from '../components/Board';
 import { Countdown, Segmented, Stepper } from '../components/Common';
 import { newId, useData } from '../lib/data';
 import { nextPosition, type Puzzle } from '../lib/puzzles';
-import { PIECE_BANDS, retentionPlan } from '../lib/recommend';
+import { LineChart } from '../components/LineChart';
+import { PIECE_BANDS } from '../lib/stats';
 import { fenToPlacement, type Placement } from '../lib/chess';
 import type { RetentionAttempt } from '../lib/types';
 
@@ -50,7 +51,6 @@ function score(actual: Placement, mine: Placement): Score {
 
 export function Retention() {
   const { settings, updateSettings, attempts, addAttempt } = useData();
-  const plan = retentionPlan(attempts, settings.retentionSeconds);
   const [phase, setPhase] = useState<Phase>('setup');
   const [pos, setPos] = useState<Puzzle | null>(null);
   const [mine, setMine] = useState<Placement>({});
@@ -109,17 +109,11 @@ export function Retention() {
   }
 
   if (phase === 'setup' || !pos) {
-    const isPlan = plan.min === min && plan.max === max && plan.seconds === secs;
     return (
       <div className="screen">
         <h1>Retention</h1>
         <p className="lead">A real position appears for a few seconds. Then it’s gone, and you rebuild it on an empty board.</p>
-        <div className={`card plan ${isPlan ? 'active' : ''}`}>
-          <div className="card-kicker">Suggested</div>
-          <div className="card-title">{plan.min}–{plan.max} pieces · {plan.seconds}s look</div>
-          <div className="muted small">{plan.reason}</div>
-          {!isPlan && <button className="btn small" onClick={() => updateSettings({ retentionMin: plan.min, retentionMax: plan.max, retentionSeconds: plan.seconds })}>Use this</button>}
-        </div>
+        <RetentionHistory />
         <div className="field">
           <label>Pieces on the board (kings included)</label>
           <div className="band-chips">
@@ -236,5 +230,20 @@ export function Retention() {
         <button className="btn primary" onClick={start}>Next position</button>
       </div>
     </div>
+  );
+}
+
+function RetentionHistory() {
+  const { attempts } = useData();
+  const xs = attempts.filter((a): a is RetentionAttempt => a.kind === 'retention').sort((a, b) => a.ts - b.ts);
+  return (
+    <section className="card">
+      <div className="section-head"><h2>History</h2><span className="muted small">{xs.length} drill{xs.length === 1 ? '' : 's'}</span></div>
+      <LineChart height={170} dots={xs.length < 25} yMin={0} yMax={100} yFormat={v => `${Math.round(v)}%`} series={[
+        { name: 'Accuracy', color: 'var(--series-1)', points: xs.map(a => ({ x: a.ts, y: Math.round(a.correct / Math.max(1, a.total) * 100), note: `${a.correct}/${a.total}` })) },
+        { name: 'Pieces', color: 'var(--series-2)', relative: true, format: v => `${v} pcs`, points: xs.map(a => ({ x: a.ts, y: a.pieces })) },
+        { name: 'Look time', color: 'var(--series-3)', relative: true, format: v => `${v}s`, points: xs.map(a => ({ x: a.ts, y: a.viewSeconds })) },
+      ]} />
+    </section>
   );
 }
