@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { LineChart, type Series } from '../components/LineChart';
 import { useData } from '../lib/data';
 import { puzzleRatingHistory } from '../lib/rating';
-import { PIECE_BANDS, bandOf, revealLabel } from '../lib/recommend';
-import { PUZZLE_MODES, type Attempt, type RetentionAttempt } from '../lib/types';
+import { PIECE_BANDS, bandOf, revealLabel, visionAcc, visionSessions } from '../lib/recommend';
+import { PUZZLE_MODES, VISION_DRILLS, type Attempt, type RetentionAttempt } from '../lib/types';
 
 export const MODE_COLORS = { study: 'var(--series-1)', flash: 'var(--series-2)', list: 'var(--series-3)' } as const;
 
@@ -93,6 +93,10 @@ export function Progress() {
         <BandTable ret={ret} />
       </Section>
 
+      <Section title="Board vision">
+        <VisionTable attempts={attempts} />
+      </Section>
+
       <Section title="Blindfold games" table={
         <table className="tbl"><thead><tr><th>Date</th><th>Bot</th><th>Peek</th><th>Result</th></tr></thead>
           <tbody>{[...gs].reverse().map(g => <tr key={g.id}><td>{g.date}</td><td>{g.botRating}</td><td>{g.revealEvery || 'never'}</td><td>{g.result}</td></tr>)}</tbody></table>}>
@@ -127,6 +131,23 @@ function BandTable({ ret }: { ret: RetentionAttempt[] }) {
         const xs = ret.filter(r => bandOf(r.pieces) === i);
         const acc = (ys: RetentionAttempt[]) => ys.length ? Math.round(ys.reduce((s, y) => s + y.correct, 0) / ys.reduce((s, y) => s + y.total, 0) * 100) + '%' : '–';
         return <tr key={a}><td>{a}–{b}</td><td>{xs.length}</td><td className={xs.length >= 3 && parseInt(acc(xs.slice(-3))) >= 85 ? 'good' : ''}>{acc(xs.slice(-3))}</td><td>{acc(xs)}</td></tr>;
+      })}</tbody>
+    </table>
+  );
+}
+
+function VisionTable({ attempts }: { attempts: Attempt[] }) {
+  const pct = (x: number) => Math.round(x * 100) + '%';
+  return (
+    <table className="tbl">
+      <thead><tr><th>Drill</th><th>Sessions</th><th>Last</th><th>Best</th><th>Per round</th></tr></thead>
+      <tbody>{VISION_DRILLS.map(d => {
+        const xs = visionSessions(attempts, d.id);
+        const last = xs[xs.length - 1];
+        return <tr key={d.id}><td>{d.name}</td><td>{xs.length}</td>
+          <td className={last && visionAcc([last]) >= 0.9 ? 'good' : ''}>{last ? pct(visionAcc([last])) : '–'}</td>
+          <td>{xs.length ? pct(Math.max(...xs.map(x => visionAcc([x])))) : '–'}</td>
+          <td>{last ? (last.durationMs / 1000 / last.rounds).toFixed(1) + 's' : '–'}</td></tr>;
       })}</tbody>
     </table>
   );

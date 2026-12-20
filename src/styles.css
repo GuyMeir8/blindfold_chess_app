@@ -42,7 +42,7 @@ main { padding: calc(env(safe-area-inset-top) + 14px) 16px calc(var(--tabbar) + 
 
 /* Tab bar */
 .tabbar { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 520px; z-index: 10;
-  display: grid; grid-template-columns: repeat(5, 1fr); background: rgba(20, 22, 27, .92); backdrop-filter: blur(12px);
+  display: grid; grid-template-columns: repeat(6, 1fr); background: rgba(20, 22, 27, .92); backdrop-filter: blur(12px);
   border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); height: calc(var(--tabbar) + env(safe-area-inset-bottom)); }
 .tabbar button { background: none; border: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--muted); font-size: 11px; }
 .tabbar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
@@ -281,3 +281,14 @@ main { padding: calc(env(safe-area-inset-top) + 14px) 16px calc(var(--tabbar) + 
 .pal { background: var(--surface-2); border: 1.5px solid var(--line); border-radius: 10px; height: 50px; display: grid; place-items: center; padding: 0; font-size: 20px; }
 .pal.on { border-color: var(--accent); background: #3a3122; box-shadow: 0 0 0 2px rgba(212, 162, 76, .35); }
 .pal:disabled { opacity: .35; }
+
+/* Board vision */
+.vision-q { text-align: center; min-height: 2.6em; text-wrap: balance; }
+.sq-name { font-size: 1.2em; color: var(--accent); font-variant-numeric: tabular-nums; }
+.center { text-align: center; }
+.route-line { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; font-size: 20px; font-weight: 700; margin: 6px 0 4px; }
+.route-step { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.route-end { color: var(--text); }
+.route-slot { min-width: 46px; height: 40px; border: 2px dashed var(--line); border-radius: 10px; display: inline-grid; place-items: center; color: var(--text); }
+.route-slot.cur { border-color: var(--accent); border-style: solid; }
+.route-fb { font-size: 16px; line-height: 1.35; }

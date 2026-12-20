@@ -34,7 +34,30 @@ export interface RetentionAttempt {
   durationMs: number;
 }
 
-export type Attempt = PuzzleAttempt | RetentionAttempt;
+/** Board-vision drills. */
+export type VisionDrill = 'find' | 'bishop' | 'knight';
+
+export const VISION_DRILLS: { id: VisionDrill; name: string; desc: string }[] = [
+  { id: 'find', name: 'Find the square', desc: 'A square is named; tap it on a board with no coordinates.' },
+  { id: 'bishop', name: 'Bishop route', desc: 'No board: a bishop needs two moves to reach a square. Name the square in between.' },
+  { id: 'knight', name: 'Knight route', desc: 'No board: name the squares of a shortest knight route.' },
+];
+
+export interface VisionAttempt {
+  id: string;
+  ts: number;
+  kind: 'vision';
+  drill: VisionDrill;
+  correct: number;
+  total: number;
+  /** Knight route length setting, for knight sessions (a maximum when upTo). */
+  moves?: number;
+  upTo?: boolean;
+  rounds: number;
+  durationMs: number;
+}
+
+export type Attempt = PuzzleAttempt | RetentionAttempt | VisionAttempt;
 
 export type GameResult = 'win' | 'draw' | 'loss';
 
@@ -63,6 +86,12 @@ export interface Settings {
   questionsPerDrill: number;
   showCoords: boolean;
   boardTheme: 'blue' | 'brown' | 'green';
+  /** Board side for vision drills. */
+  visionSide: 'w' | 'b' | 'random';
+  visionCoords: boolean;
+  knightMoves: number;
+  /** Knight routes of 2 up to knightMoves moves, instead of exactly knightMoves. */
+  knightUpTo: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -74,4 +103,8 @@ export const DEFAULT_SETTINGS: Settings = {
   questionsPerDrill: 6,
   showCoords: true,
   boardTheme: 'blue',
+  visionSide: 'w',
+  visionCoords: false,
+  knightMoves: 2,
+  knightUpTo: false,
 };

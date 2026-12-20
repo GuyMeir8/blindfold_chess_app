@@ -1,5 +1,5 @@
 import { currentRating } from './rating';
-import { PUZZLE_MODES, type Attempt, type GameLog, type PuzzleMode, type RetentionAttempt } from './types';
+import { PUZZLE_MODES, VISION_DRILLS, type Attempt, type GameLog, type PuzzleMode, type RetentionAttempt, type VisionAttempt, type VisionDrill } from './types';
 
 export const PIECE_BANDS: [number, number][] = [[3, 6], [7, 10], [11, 14], [15, 18], [19, 22], [23, 26], [27, 32]];
 export const REVEAL_LADDER = [3, 5, 8, 10, 15, 20, 0]; // 0 = never looked
@@ -67,4 +67,22 @@ export function gamePlan(games: GameLog[]): GamePlan {
   return { botRating, revealEvery: last.revealEvery, reason };
 }
 
-export const DAILY = { retention: 3, puzzles: 10 };
+export const DAILY = { retention: 3, puzzles: 10, vision: 1 };
+
+export function visionSessions(attempts: Attempt[], drill?: VisionDrill): VisionAttempt[] {
+  return attempts.filter((a): a is VisionAttempt => a.kind === 'vision' && (!drill || a.drill === drill)).sort((a, b) => a.ts - b.ts);
+}
+export const visionAcc = (xs: VisionAttempt[]) => xs.reduce((s, a) => s + a.correct, 0) / Math.max(1, xs.reduce((s, a) => s + a.total, 0));
+
+export interface VisionPlan { drill: VisionDrill; reason: string }
+
+/** Try every drill once, then work on whichever is under 90% over its last 2 sessions, else the stalest. */
+export function visionPlan(attempts: Attempt[]): VisionPlan {
+  const by = VISION_DRILLS.map(d => ({ d, xs: visionSessions(attempts, d.id) }));
+  const untried = by.find(x => !x.xs.length);
+  if (untried) return { drill: untried.d.id, reason: 'Not tried yet.' };
+  const weak = by.map(x => ({ ...x, acc: visionAcc(x.xs.slice(-2)) })).filter(x => x.acc < 0.9).sort((a, b) => a.acc - b.acc)[0];
+  if (weak) return { drill: weak.d.id, reason: `${weak.d.name} is at ${Math.round(weak.acc * 100)}% over your last 2 sessions.` };
+  const stale = [...by].sort((a, b) => a.xs[a.xs.length - 1].ts - b.xs[b.xs.length - 1].ts)[0];
+  return { drill: stale.d.id, reason: `All drills at 90%+. ${stale.d.name} is the one you practised longest ago.` };
+}

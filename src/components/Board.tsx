@@ -15,10 +15,13 @@ interface Props {
   dim?: boolean;
   /** Small square names on every square: helps tapping on a blank board. */
   labels?: boolean;
+  /** Overrides the coordinates setting. */
+  coords?: boolean;
 }
 
-export function Board({ fen, placement, orientation = 'w', marks = {}, onTap, dim, labels }: Props) {
+export function Board({ fen, placement, orientation = 'w', marks = {}, onTap, dim, labels, coords }: Props) {
   const { settings } = useData();
+  const showCoords = coords ?? settings.showCoords;
   const codes: Placement = placement ?? (fen ? fenToPlacement(fen) : {});
   const order = orientation === 'w' ? SQUARES : [...SQUARES].reverse();
   return (
@@ -37,8 +40,8 @@ export function Board({ fen, placement, orientation = 'w', marks = {}, onTap, di
             onPointerDown={onTap ? (e) => { e.preventDefault(); onTap(sq); } : undefined}
           >
             {code && <div className={`pc ${code}`} />}
-            {settings.showCoords && col === 0 && <span className="rank">{sq[1]}</span>}
-            {settings.showCoords && row === 7 && <span className="file">{sq[0]}</span>}
+            {showCoords && col === 0 && <span className="rank">{sq[1]}</span>}
+            {showCoords && row === 7 && <span className="file">{sq[0]}</span>}
             {labels && <span className="lbl">{sq}</span>}
           </div>
         );

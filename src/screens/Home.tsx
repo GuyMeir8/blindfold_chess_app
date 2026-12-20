@@ -1,7 +1,7 @@
 import { useData } from '../lib/data';
 import { currentRating, ratingDelta } from '../lib/rating';
-import { DAILY, gamePlan, puzzlePlan, retentionPlan, revealLabel, startOfToday } from '../lib/recommend';
-import { PUZZLE_MODES } from '../lib/types';
+import { DAILY, gamePlan, puzzlePlan, retentionPlan, revealLabel, startOfToday, visionPlan } from '../lib/recommend';
+import { PUZZLE_MODES, VISION_DRILLS } from '../lib/types';
 import { MODE_COLORS, streak } from './Progress';
 import type { Route } from '../App';
 
@@ -10,6 +10,8 @@ export function Home({ go }: { go: (r: Route) => void }) {
   const today = startOfToday();
   const retToday = attempts.filter(a => a.kind === 'retention' && a.ts >= today).length;
   const puzToday = attempts.filter(a => a.kind === 'puzzle' && a.ts >= today).length;
+  const visToday = attempts.filter(a => a.kind === 'vision' && a.ts >= today).length;
+  const vp = visionPlan(attempts);
   const lastGame = [...games].sort((a, b) => b.ts - a.ts)[0];
   // Whole calendar days between the game's date and today (both at local noon).
   const todayNoon = new Date(); todayNoon.setHours(12, 0, 0, 0);
@@ -21,6 +23,7 @@ export function Home({ go }: { go: (r: Route) => void }) {
   const hour = new Date().getHours();
   const greet = hour < 5 ? 'Late session' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
+  const visDone = visToday >= DAILY.vision;
   const retDone = retToday >= DAILY.retention, puzDone = puzToday >= DAILY.puzzles;
   const gameDue = daysSinceGame === null || daysSinceGame >= 3;
 
@@ -33,6 +36,16 @@ export function Home({ go }: { go: (r: Route) => void }) {
         </div>
         {s > 0 && <div className="streak" title="Day streak">🔥 {s}</div>}
       </header>
+
+      <button className={`task ${visDone ? 'done' : ''}`} onClick={() => go({ tab: 'vision', drill: vp.drill })}>
+        <div className="task-check">{visDone ? '✓' : `${visToday}/${DAILY.vision}`}</div>
+        <div className="task-body">
+          <div className="task-title">Board vision warm-up</div>
+          <div className="task-sub">{VISION_DRILLS.find(d => d.id === vp.drill)!.name}</div>
+          <div className="task-why">{vp.reason}</div>
+        </div>
+        <span className="chev">›</span>
+      </button>
 
       <button className={`task ${retDone ? 'done' : ''}`} onClick={() => {
         updateSettings({ retentionMin: rp.min, retentionMax: rp.max, retentionSeconds: rp.seconds });
