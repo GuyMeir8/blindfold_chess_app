@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { collection, deleteDoc, doc, onSnapshot, setDoc, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocs, onSnapshot, setDoc, writeBatch, type Firestore } from 'firebase/firestore';
 import { auth, db, firebaseEnabled } from './firebase';
 import { DEFAULT_SETTINGS, type Attempt, type GameLog, type Settings } from './types';
 
@@ -41,6 +41,42 @@ function clean<T extends object>(o: T): T {
 
 const CLOUD_OK = 'bct.cloudOk';
 
+/**
+ * Results are stored one document per month (users/{uid}/months/{yyyy-mm}, field `a`: id -> attempt),
+ * so opening the app reads about a dozen documents rather than one per drill.
+ */
+const monthOf = (ts: number) => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+
+/** Group attempts into month-document writes (merged, so nothing already there is lost). */
+function writeMonths(fs: Firestore, uid: string, b: ReturnType<typeof writeBatch>, list: Attempt[]) {
+  const by = new Map<string, Record<string, Attempt>>();
+  for (const a of list) by.set(monthOf(a.ts), { ...(by.get(monthOf(a.ts)) ?? {}), [a.id]: clean(a) });
+  for (const [m, a] of by) b.set(doc(fs, 'users', uid, 'months', m), { a }, { merge: true });
+}
+
+/** Moves results from the old one-document-per-drill layout into month documents. Runs each start,
+ * so a device still on an older version that wrote there gets folded in too; an empty check costs one read. */
+async function migrateOldAttempts(fs: Firestore, uid: string) {
+  const old = await getDocs(collection(fs, 'users', uid, 'attempts'));
+  if (old.empty) return;
+  const list = old.docs.map(d => d.data() as Attempt);
+  for (let i = 0; i < list.length; i += 400) {
+    const b = writeBatch(fs);
+    writeMonths(fs, uid, b, list.slice(i, i + 400));
+    await b.commit();
+  }
+  // Delete the old documents only once every result is confirmed in its month document.
+  const months = await getDocs(collection(fs, 'users', uid, 'months'));
+  const have = new Set(months.docs.flatMap(d => Object.keys(d.data().a ?? {})));
+  const moved = old.docs.filter(d => have.has(d.id));
+  if (moved.length < old.docs.length) console.warn(`Kept ${old.docs.length - moved.length} results in the old layout: not confirmed in month documents.`);
+  for (let i = 0; i < moved.length; i += 400) {
+    const b = writeBatch(fs);
+    for (const d of moved.slice(i, i + 400)) b.delete(d.ref);
+    await b.commit();
+  }
+}
+
 export function DataProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(!firebaseEnabled);
@@ -71,8 +107,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       else console.error(e);
     };
     const unsubs = [
-      onSnapshot(collection(fs, 'users', uid, 'attempts'), { includeMetadataChanges: true }, s => {
-        setRemoteAttempts(s.docs.map(d => d.data() as Attempt));
+      onSnapshot(collection(fs, 'users', uid, 'months'), { includeMetadataChanges: true }, s => {
+        setRemoteAttempts(s.docs.flatMap(d => Object.values((d.data().a ?? {}) as Record<string, Attempt>)));
         if (!s.metadata.fromCache) { localStorage.setItem(CLOUD_OK, uid); setCloud('ok'); }
       }, denied),
       onSnapshot(collection(fs, 'users', uid, 'games'), s => setRemoteGames(s.docs.map(d => d.data() as GameLog)), denied),
@@ -90,18 +126,20 @@ export function DataProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (cloud !== 'ok' || !user || !db) return;
     const fs = db, uid = user.uid;
+    migrateOldAttempts(fs, uid).catch(console.error);
     const localA = readLS<Attempt[]>(LS.attempts, []);
     const localG = readLS<GameLog[]>(LS.games, []);
     if (!localA.length && !localG.length) return;
     setSyncing(true);
-    const items = [
-      ...localA.map(a => ({ path: `users/${uid}/attempts/${a.id}`, data: a })),
-      ...localG.map(g => ({ path: `users/${uid}/games/${g.id}`, data: g })),
-    ];
     (async () => {
-      for (let i = 0; i < items.length; i += 400) {
+      for (let i = 0; i < localA.length; i += 400) {
         const b = writeBatch(fs);
-        for (const it of items.slice(i, i + 400)) b.set(doc(fs, it.path), clean(it.data));
+        writeMonths(fs, uid, b, localA.slice(i, i + 400));
+        await b.commit();
+      }
+      for (let i = 0; i < localG.length; i += 400) {
+        const b = writeBatch(fs);
+        for (const g of localG.slice(i, i + 400)) b.set(doc(fs, 'users', uid, 'games', g.id), clean(g));
         await b.commit();
       }
       writeLS(LS.attempts, []); writeLS(LS.games, []);
@@ -114,7 +152,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const games = useCloud ? remoteGames : localGames;
 
   const addAttempt = useCallback((a: Attempt) => {
-    if (useCloud) { setDoc(doc(db!, 'users', user!.uid, 'attempts', a.id), clean(a)).catch(console.error); return; }
+    if (useCloud) {
+      setDoc(doc(db!, 'users', user!.uid, 'months', monthOf(a.ts)), { a: { [a.id]: clean(a) } }, { merge: true }).catch(console.error);
+      return;
+    }
     setLocalAttempts(prev => { const next = [...prev, a]; writeLS(LS.attempts, next); return next; });
   }, [useCloud, user]);
 

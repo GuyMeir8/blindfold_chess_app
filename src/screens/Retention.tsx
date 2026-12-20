@@ -1,9 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Square } from 'chess.js';
 import { Board, PieceIcon, type Mark } from '../components/Board';
 import { Countdown, Segmented, Stepper } from '../components/Common';
 import { newId, useData } from '../lib/data';
-import { nextPosition, type Puzzle } from '../lib/puzzles';
+import { nextRetentionPosition, warmPositions, type Position } from '../lib/positions';
 import { LineChart } from '../components/LineChart';
 import { PIECE_BANDS, byDay } from '../lib/stats';
 import { fenToPlacement, type Placement } from '../lib/chess';
@@ -52,7 +52,7 @@ function score(actual: Placement, mine: Placement): Score {
 export function Retention() {
   const { settings, updateSettings, attempts, addAttempt } = useData();
   const [phase, setPhase] = useState<Phase>('setup');
-  const [pos, setPos] = useState<Puzzle | null>(null);
+  const [pos, setPos] = useState<Position | null>(null);
   const [mine, setMine] = useState<Placement>({});
   const [history, setHistory] = useState<Placement[]>([]);
   const [tool, setTool] = useState<Tool>('wP');
@@ -64,13 +64,15 @@ export function Retention() {
   const viewed = useRef(0);
 
   const { retentionMin: min, retentionMax: max, retentionSeconds: secs } = settings;
+  // Fetch the packs for this range now, so a drill started offline still has positions.
+  useEffect(() => { warmPositions(min, max).catch(() => {}); }, [min, max]);
   const orientation = (pos?.fen.split(' ')[1] ?? 'w') as 'w' | 'b';
 
   async function start() {
     setError('');
     try {
-      const seen = new Set(attempts.filter(a => a.kind === 'retention').slice(-300).map(a => a.puzzleId));
-      const p = await nextPosition(min, max, seen);
+      const used = attempts.filter(a => a.kind === 'retention').sort((a, b) => a.ts - b.ts).map(a => (a as RetentionAttempt).puzzleId);
+      const p = await nextRetentionPosition(min, max, used);
       setPos(p); setMine({}); setHistory([]); setResult(null); setShowMine(false); setFile(null);
       started.current = Date.now();
       setPhase('view');

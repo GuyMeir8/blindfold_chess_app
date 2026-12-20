@@ -53,12 +53,3 @@ export async function nextPuzzle(target: number, seen: Set<string>): Promise<Puz
   }
   return toPuzzle(pick(rows));
 }
-
-/** A real position with a piece count in range, for retention drills. */
-export async function nextPosition(min: number, max: number, seen: Set<string>): Promise<Puzzle> {
-  const rows = await loadPuzzleRows();
-  let pool = rows.filter(r => r[4] >= min && r[4] <= max && !seen.has(r[0]));
-  if (!pool.length) pool = rows.filter(r => r[4] >= min && r[4] <= max);
-  if (!pool.length) pool = rows;
-  return toPuzzle(pick(pool));
-}

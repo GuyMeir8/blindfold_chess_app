@@ -3,10 +3,13 @@
 A phone-first installable web app (PWA) for chess visualization and blindfold training.
 Built with Vite, React, TypeScript and chess.js. Data syncs through Firebase (Auth and Firestore), and the app is hosted on Firebase Hosting.
 
-- **Retention**: a real position flashes up, then you rebuild it on an empty board, scored square by square. You can filter by piece count.
+- **Board vision**: find a named square, and bishop / knight routes solved without a board. Timed sprints or untimed practice.
+- **Retention**: a real position flashes up, then you rebuild it on an empty board, scored square by square, at the piece count you choose.
 - **Puzzles**: Lichess puzzles solved blind in three levels (look then hide, timed flash, piece list only). Each level has its own rating.
 - **Games**: a log of blindfold games against bots (bot rating, moves between reveals, result).
-- **Progress**: ratings, accuracy and game history over time, plus a daily "what next" plan.
+- **Progress**: every drill shows its own history chart; the Progress tab collects them all.
+
+Retention positions come from a bank of real game positions on Hosting (`public/positions/`), split by exact piece count into small packs. The app downloads one pack per piece count and the next only when most of what it has is used. Results are stored one Firestore document per month, so opening the app reads a handful of documents.
 
 ## One-time Firebase setup (project `blindfold-chess-app-9fab1`)
 
@@ -40,6 +43,8 @@ Run `npm run deploy`. The installed app checks for a new version each time it co
 npm install
 npm run dev        # http://localhost:5173, also on your LAN for phone testing
 npm run puzzles    # re-sample public/puzzles.json from the Lichess puzzle DB (streams ~25 MB)
+npm run positions  # rebuild the Retention position bank (streams the whole Lichess puzzle DB;
+                   # bump VERSION in the script when you do, so devices fetch the new packs)
 ```
 
 Without a `.env`, the app runs local-only and stores data in the browser. Anything you record before signing in is uploaded on your first sign-in.

@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --host",
     "puzzles": "node scripts/build-puzzles.mjs",
-    "deploy": "npm run build && npx -y firebase-tools deploy"
+    "deploy": "npm run build && npx -y firebase-tools deploy",
+    "positions": "node scripts/build-positions.mjs"
   },
   "dependencies": {
     "chess.js": "^1.4.0",

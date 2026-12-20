@@ -26,6 +26,13 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,json}'],
+        // The Retention position bank is fetched pack by pack, never all up front.
+        globIgnores: ['positions/**'],
+        runtimeCaching: [{
+          urlPattern: ({ url }) => url.pathname.startsWith('/positions/'),
+          handler: 'CacheFirst',
+          options: { cacheName: 'positions' },
+        }],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: '/index.html',
       },
