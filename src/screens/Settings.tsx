@@ -45,14 +45,13 @@ export function Settings({ checkUpdate }: { checkUpdate: () => void }) {
         <div className="field row"><label>Enter moves and squares by</label>
           <Segmented value={settings.input} onChange={v => updateSettings({ input: v })}
             options={[{ value: 'tap', label: 'Tapping' }, { value: 'type', label: 'Typing' }]} /></div>
-        <p className="muted small">Tapping uses a blank board. Typing uses a chess keypad (or your keyboard on a computer).</p>
+        <p className="muted small">Tapping uses the board. Typing uses a chess keypad (or your keyboard on a computer).</p>
       </section>
 
       <section className="card">
         <h2>Drills</h2>
         <div className="field row"><label>Flash puzzles: board shown</label><Stepper value={settings.flashSeconds} min={1} max={30} onChange={v => updateSettings({ flashSeconds: v })} suffix="s" /></div>
         <div className="field row"><label>Retention: look time</label><Stepper value={settings.retentionSeconds} min={2} max={60} onChange={v => updateSettings({ retentionSeconds: v })} suffix="s" /></div>
-        <div className="field row"><label>Retention: questions</label><Stepper value={settings.questionsPerDrill} min={3} max={12} onChange={v => updateSettings({ questionsPerDrill: v })} /></div>
       </section>
 
       <section className="card">

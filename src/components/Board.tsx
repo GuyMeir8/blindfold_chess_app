@@ -1,5 +1,5 @@
 import { SQUARES, type Square } from 'chess.js';
-import { pieces } from '../lib/chess';
+import { fenToPlacement, type Placement } from '../lib/chess';
 import { useData } from '../lib/data';
 
 export type Mark = 'sel' | 'last' | 'good' | 'bad' | 'pick' | 'hint';
@@ -7,6 +7,8 @@ export type Mark = 'sel' | 'last' | 'good' | 'bad' | 'pick' | 'hint';
 interface Props {
   /** null = blank board (blindfold). */
   fen: string | null;
+  /** Pieces by square; overrides fen. Need not be a legal position (no kings is fine). */
+  placement?: Placement;
   orientation?: 'w' | 'b';
   marks?: Partial<Record<Square, Mark | Mark[]>>;
   onTap?: (sq: Square) => void;
@@ -15,14 +17,14 @@ interface Props {
   labels?: boolean;
 }
 
-export function Board({ fen, orientation = 'w', marks = {}, onTap, dim, labels }: Props) {
+export function Board({ fen, placement, orientation = 'w', marks = {}, onTap, dim, labels }: Props) {
   const { settings } = useData();
-  const byStart = new Map(fen ? pieces(fen).map(p => [p.square, p]) : []);
+  const codes: Placement = placement ?? (fen ? fenToPlacement(fen) : {});
   const order = orientation === 'w' ? SQUARES : [...SQUARES].reverse();
   return (
     <div className={`board theme-${settings.boardTheme}${dim ? ' dim' : ''}${onTap ? ' tappable' : ''}`}>
       {order.map((sq, i) => {
-        const p = byStart.get(sq);
+        const code = codes[sq];
         const f = sq.charCodeAt(0) - 97, r = Number(sq[1]) - 1;
         const light = (f + r) % 2 === 1;
         const m = marks[sq];
@@ -34,7 +36,7 @@ export function Board({ fen, orientation = 'w', marks = {}, onTap, dim, labels }
             className={`sq ${light ? 'l' : 'd'} ${ms.map(x => 'm-' + x).join(' ')}`}
             onPointerDown={onTap ? (e) => { e.preventDefault(); onTap(sq); } : undefined}
           >
-            {p && <div className={`pc ${p.color}${p.type.toUpperCase()}`} />}
+            {code && <div className={`pc ${code}`} />}
             {settings.showCoords && col === 0 && <span className="rank">{sq[1]}</span>}
             {settings.showCoords && row === 7 && <span className="file">{sq[0]}</span>}
             {labels && <span className="lbl">{sq}</span>}

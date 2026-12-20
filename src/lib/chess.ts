@@ -57,3 +57,21 @@ export function material(fen: string): { w: number; b: number } {
 }
 
 export function sideToMove(fen: string): Color { return fen.split(' ')[1] as Color; }
+
+/** Piece code by square, e.g. { g1: 'wK', e5: 'bN' }. */
+export type Placement = Partial<Record<Square, string>>;
+
+/** Read the board part of a FEN without validating it as a legal position. */
+export function fenToPlacement(fen: string): Placement {
+  const out: Placement = {};
+  fen.split(' ')[0].split('/').forEach((row, r) => {
+    let f = 0;
+    for (const ch of row) {
+      if (/\d/.test(ch)) { f += Number(ch); continue; }
+      const sq = `${'abcdefgh'[f]}${8 - r}` as Square;
+      out[sq] = (ch === ch.toUpperCase() ? 'w' : 'b') + ch.toUpperCase();
+      f++;
+    }
+  });
+  return out;
+}

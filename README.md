@@ -3,7 +3,7 @@
 A phone-first installable web app (PWA) for chess visualization and blindfold training.
 Built with Vite, React, TypeScript and chess.js. Data syncs through Firebase (Auth and Firestore), and the app is hosted on Firebase Hosting.
 
-- **Retention**: a real position flashes up, then you answer questions about it. You can filter by piece count.
+- **Retention**: a real position flashes up, then you rebuild it on an empty board, scored square by square. You can filter by piece count.
 - **Puzzles**: Lichess puzzles solved blind in three levels (look then hide, timed flash, piece list only). Each level has its own rating.
 - **Games**: a log of blindfold games against bots (bot rating, moves between reveals, result).
 - **Progress**: ratings, accuracy and game history over time, plus a daily "what next" plan.
