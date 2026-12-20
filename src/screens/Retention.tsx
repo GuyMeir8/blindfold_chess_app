@@ -8,6 +8,10 @@ import { PIECE_BANDS, retentionPlan } from '../lib/recommend';
 import { fenToPlacement, type Placement } from '../lib/chess';
 import type { RetentionAttempt } from '../lib/types';
 
+/** The position set has at least ~18 positions at every count in this range. */
+const MIN_PIECES = 4;
+const MAX_PIECES = 32;
+
 type Phase = 'setup' | 'view' | 'rebuild' | 'done';
 type Tool = string | 'erase';
 
@@ -120,18 +124,23 @@ export function Retention() {
           <label>Pieces on the board (kings included)</label>
           <div className="band-chips">
             {PIECE_BANDS.map(([a, b]) => (
-              <button key={a} className={`chip ${a >= min && b <= max ? 'on' : ''}`}
-                onClick={() => {
-                  if (a >= min && b <= max && (a === min || b === max) && min !== max && !(a === min && b === max)) {
-                    updateSettings(a === min ? { retentionMin: b + 1 } : { retentionMax: a - 1 });
-                  } else if (a < min) updateSettings({ retentionMin: a });
-                  else if (b > max) updateSettings({ retentionMax: b });
-                  else updateSettings({ retentionMin: a, retentionMax: b });
-                }}>{a}–{b}</button>
+              <button key={a} className={`chip ${a === min && b === max ? 'on' : ''}`}
+                onClick={() => updateSettings({ retentionMin: Math.max(MIN_PIECES, a), retentionMax: b })}>{a}–{b}</button>
             ))}
           </div>
-          <div className="muted small">Fewer pieces is easier. Tap bands to widen or narrow the range.</div>
+          <div className="muted small">Fewer pieces is easier. Tap a band, or set an exact range below.</div>
         </div>
+        <div className="field row">
+          <label>Fewest</label>
+          <Stepper value={min} min={MIN_PIECES} max={MAX_PIECES}
+            onChange={v => updateSettings(v > max ? { retentionMin: v, retentionMax: v } : { retentionMin: v })} />
+        </div>
+        <div className="field row">
+          <label>Most</label>
+          <Stepper value={max} min={MIN_PIECES} max={MAX_PIECES}
+            onChange={v => updateSettings(v < min ? { retentionMin: v, retentionMax: v } : { retentionMax: v })} />
+        </div>
+        <div className="muted small">{min === max ? `Exactly ${min} pieces every time.` : `Between ${min} and ${max} pieces.`}</div>
         <div className="field row">
           <label>Look time</label>
           <Stepper value={secs} min={2} max={60} onChange={v => updateSettings({ retentionSeconds: v })} suffix="s" />
