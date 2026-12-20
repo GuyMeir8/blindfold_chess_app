@@ -21,6 +21,15 @@ Built with Vite, React, TypeScript and chess.js. Data syncs through Firebase (Au
    ```
 6. On the phone, open `https://blindfold-chess-app-9fab1.web.app` in Chrome, then use **⋮ → Install app** (on iPhone: Safari → Share → Add to Home Screen). Sign in under Settings on each device.
 
+## Running your own copy
+
+You're welcome to fork this repo and use or change it. Your copy runs on your own Firebase project:
+1. Create a Firebase project, then follow the setup steps above with your own config in `.env`.
+2. Put your project ID in `.firebaserc`.
+3. Put your own user ID in `firestore.rules`: sign in once, then copy it from Authentication → Users → User UID. The rules only let that one account store data.
+
+Anyone else who signs in to the deployed app has their results kept on their own device. Nothing of theirs is stored in Firebase.
+
 ## Updating
 
 Run `npm run deploy`. The installed app checks for a new version each time it comes to the foreground and shows **"A new version is ready → Update"**. Nothing needs reinstalling.

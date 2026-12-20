@@ -4,7 +4,7 @@ import { firebaseEnabled, signIn, signOut } from '../lib/firebase';
 import { useState } from 'react';
 
 export function Settings({ checkUpdate }: { checkUpdate: () => void }) {
-  const { settings, updateSettings, user, authReady, syncing, attempts, games } = useData();
+  const { settings, updateSettings, user, authReady, cloud, syncing, attempts, games } = useData();
   const [err, setErr] = useState('');
 
   function exportData() {
@@ -27,7 +27,8 @@ export function Settings({ checkUpdate }: { checkUpdate: () => void }) {
           <>
             <div className="account">
               {user.photoURL && <img src={user.photoURL} alt="" referrerPolicy="no-referrer" />}
-              <div><div>{user.displayName || user.email}</div><div className="muted small">{syncing ? 'Uploading local results…' : 'Synced across your devices'}</div></div>
+              <div><div>{user.displayName || user.email}</div><div className="muted small">{cloud === 'denied' ? 'Sync on this copy of the app is reserved for its owner. Your results stay on this device.'
+                : cloud === 'checking' ? 'Connecting…' : syncing ? 'Uploading local results…' : 'Synced across your devices'}</div></div>
             </div>
             <button className="btn ghost" onClick={() => signOut()}>Sign out</button>
           </>

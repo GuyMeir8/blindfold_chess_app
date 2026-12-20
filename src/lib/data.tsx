@@ -15,9 +15,13 @@ export function newId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 }
 
+/** none: signed out · checking: asking Firestore · ok: syncing · denied: this account may not store data here. */
+export type CloudState = 'none' | 'checking' | 'ok' | 'denied';
+
 interface DataCtx {
   user: User | null;
   authReady: boolean;
+  cloud: CloudState;
   syncing: boolean;
   attempts: Attempt[];
   games: GameLog[];
@@ -35,12 +39,18 @@ function clean<T extends object>(o: T): T {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
 }
 
+const CLOUD_OK = 'bct.cloudOk';
+
 export function DataProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(!firebaseEnabled);
+  const [cloud, setCloud] = useState<CloudState>('none');
   const [syncing, setSyncing] = useState(false);
-  const [attempts, setAttempts] = useState<Attempt[]>(() => readLS(LS.attempts, []));
-  const [games, setGames] = useState<GameLog[]>(() => readLS(LS.games, []));
+  // Local data (signed out, or an account that may not use this Firebase) and cloud data are kept apart.
+  const [localAttempts, setLocalAttempts] = useState<Attempt[]>(() => readLS(LS.attempts, []));
+  const [localGames, setLocalGames] = useState<GameLog[]>(() => readLS(LS.games, []));
+  const [remoteAttempts, setRemoteAttempts] = useState<Attempt[]>([]);
+  const [remoteGames, setRemoteGames] = useState<GameLog[]>([]);
   const [settings, setSettings] = useState<Settings>(() => ({ ...DEFAULT_SETTINGS, ...readLS(LS.settings, {}) }));
 
   useEffect(() => {
@@ -48,72 +58,88 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return onAuthStateChanged(auth, u => { setUser(u); setAuthReady(true); });
   }, []);
 
-  // Signed in: move any local-only data up, then follow Firestore.
+  // Signed in: follow Firestore. The security rules decide whether this account may store data;
+  // a refusal means results stay on this device.
   useEffect(() => {
-    if (!user || !db) {
-      setAttempts(readLS(LS.attempts, []));
-      setGames(readLS(LS.games, []));
-      return;
-    }
+    if (!user || !db) { setCloud('none'); return; }
     const fs = db;
     const uid = user.uid;
-    const localA = readLS<Attempt[]>(LS.attempts, []);
-    const localG = readLS<GameLog[]>(LS.games, []);
-    if (localA.length || localG.length) {
-      setSyncing(true);
-      const items = [
-        ...localA.map(a => ({ path: `users/${uid}/attempts/${a.id}`, data: a })),
-        ...localG.map(g => ({ path: `users/${uid}/games/${g.id}`, data: g })),
-      ];
-      (async () => {
-        for (let i = 0; i < items.length; i += 400) {
-          const b = writeBatch(fs);
-          for (const it of items.slice(i, i + 400)) b.set(doc(fs, it.path), clean(it.data));
-          await b.commit();
-        }
-        writeLS(LS.attempts, []); writeLS(LS.games, []);
-      })().catch(console.error).finally(() => setSyncing(false));
-    }
+    // Known-good on this device: sync right away, even offline.
+    setCloud(localStorage.getItem(CLOUD_OK) === uid ? 'ok' : 'checking');
+    const denied = (e: { code?: string }) => {
+      if (e.code === 'permission-denied') { localStorage.removeItem(CLOUD_OK); setCloud('denied'); }
+      else console.error(e);
+    };
     const unsubs = [
-      onSnapshot(collection(fs, 'users', uid, 'attempts'), s => setAttempts(s.docs.map(d => d.data() as Attempt))),
-      onSnapshot(collection(fs, 'users', uid, 'games'), s => setGames(s.docs.map(d => d.data() as GameLog))),
+      onSnapshot(collection(fs, 'users', uid, 'attempts'), { includeMetadataChanges: true }, s => {
+        setRemoteAttempts(s.docs.map(d => d.data() as Attempt));
+        if (!s.metadata.fromCache) { localStorage.setItem(CLOUD_OK, uid); setCloud('ok'); }
+      }, denied),
+      onSnapshot(collection(fs, 'users', uid, 'games'), s => setRemoteGames(s.docs.map(d => d.data() as GameLog)), denied),
       onSnapshot(doc(fs, 'users', uid, 'meta', 'settings'), s => {
         if (s.exists()) {
           const remote = s.data() as Partial<Settings>;
           setSettings(prev => { const next = { ...prev, ...remote }; writeLS(LS.settings, next); return next; });
         }
-      }),
+      }, denied),
     ];
     return () => unsubs.forEach(u => u());
   }, [user]);
 
+  // Once syncing is confirmed, move anything recorded on this device up to the cloud.
+  useEffect(() => {
+    if (cloud !== 'ok' || !user || !db) return;
+    const fs = db, uid = user.uid;
+    const localA = readLS<Attempt[]>(LS.attempts, []);
+    const localG = readLS<GameLog[]>(LS.games, []);
+    if (!localA.length && !localG.length) return;
+    setSyncing(true);
+    const items = [
+      ...localA.map(a => ({ path: `users/${uid}/attempts/${a.id}`, data: a })),
+      ...localG.map(g => ({ path: `users/${uid}/games/${g.id}`, data: g })),
+    ];
+    (async () => {
+      for (let i = 0; i < items.length; i += 400) {
+        const b = writeBatch(fs);
+        for (const it of items.slice(i, i + 400)) b.set(doc(fs, it.path), clean(it.data));
+        await b.commit();
+      }
+      writeLS(LS.attempts, []); writeLS(LS.games, []);
+      setLocalAttempts([]); setLocalGames([]);
+    })().catch(console.error).finally(() => setSyncing(false));
+  }, [cloud, user]);
+
+  const useCloud = cloud === 'ok' && !!user && !!db;
+  const attempts = useCloud ? remoteAttempts : localAttempts;
+  const games = useCloud ? remoteGames : localGames;
+
   const addAttempt = useCallback((a: Attempt) => {
-    if (user && db) { setDoc(doc(db, 'users', user.uid, 'attempts', a.id), clean(a)).catch(console.error); return; }
-    setAttempts(prev => { const next = [...prev, a]; writeLS(LS.attempts, next); return next; });
-  }, [user]);
+    if (useCloud) { setDoc(doc(db!, 'users', user!.uid, 'attempts', a.id), clean(a)).catch(console.error); return; }
+    setLocalAttempts(prev => { const next = [...prev, a]; writeLS(LS.attempts, next); return next; });
+  }, [useCloud, user]);
 
   const saveGame = useCallback((g: GameLog) => {
-    if (user && db) { setDoc(doc(db, 'users', user.uid, 'games', g.id), clean(g)).catch(console.error); return; }
-    setGames(prev => { const next = [...prev.filter(x => x.id !== g.id), g]; writeLS(LS.games, next); return next; });
-  }, [user]);
+    if (useCloud) { setDoc(doc(db!, 'users', user!.uid, 'games', g.id), clean(g)).catch(console.error); return; }
+    setLocalGames(prev => { const next = [...prev.filter(x => x.id !== g.id), g]; writeLS(LS.games, next); return next; });
+  }, [useCloud, user]);
 
   const deleteGame = useCallback((id: string) => {
-    if (user && db) { deleteDoc(doc(db, 'users', user.uid, 'games', id)).catch(console.error); return; }
-    setGames(prev => { const next = prev.filter(x => x.id !== id); writeLS(LS.games, next); return next; });
-  }, [user]);
+    if (useCloud) { deleteDoc(doc(db!, 'users', user!.uid, 'games', id)).catch(console.error); return; }
+    setLocalGames(prev => { const next = prev.filter(x => x.id !== id); writeLS(LS.games, next); return next; });
+  }, [useCloud, user]);
 
   const updateSettings = useCallback((patch: Partial<Settings>) => {
     setSettings(prev => {
       const next = { ...prev, ...patch };
       writeLS(LS.settings, next);
-      if (user && db) setDoc(doc(db, 'users', user.uid, 'meta', 'settings'), next).catch(console.error);
+      if (useCloud) setDoc(doc(db!, 'users', user!.uid, 'meta', 'settings'), next).catch(console.error);
       return next;
     });
-  }, [user]);
+  }, [useCloud, user]);
 
   const value = useMemo(() => ({
-    user, authReady, syncing, attempts, games, settings, addAttempt, saveGame, deleteGame, updateSettings,
-  }), [user, authReady, syncing, attempts, games, settings, addAttempt, saveGame, deleteGame, updateSettings]);
+    user, authReady, cloud, syncing, attempts, games, settings, addAttempt, saveGame, deleteGame, updateSettings,
+  }), [user, authReady, cloud, syncing, attempts, games, settings, addAttempt, saveGame, deleteGame, updateSettings]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

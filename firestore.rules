@@ -1,9 +1,17 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Each user reads and writes only their own data.
+    // Only the owner of this Firebase project can store data. Anyone else who signs in
+    // to the deployed app is refused here, and the app keeps their results on their own device.
+    // To run your own copy, deploy to your own Firebase project and put your own user ID below
+    // (Firebase console > Authentication > Users > User UID).
+    function isOwner(uid) {
+      return request.auth != null
+        && request.auth.uid == uid
+        && uid == 'r9ELSJtondSKA5xASjGRRJSCYdy1';
+    }
     match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read, write: if isOwner(uid);
     }
   }
 }
