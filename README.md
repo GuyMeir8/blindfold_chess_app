@@ -8,7 +8,7 @@ Built with Vite, React, TypeScript and chess.js. Data syncs through Firebase (Au
 - **Games**: a log of blindfold games against bots (bot rating, moves between reveals, result).
 - **Progress**: ratings, accuracy and game history over time, plus a daily "what next" plan.
 
-## One-time Firebase setup (project `blindfold-chess-app`)
+## One-time Firebase setup (project `blindfold-chess-app-9fab1`)
 
 1. Firebase console → **Project settings → Your apps → Add app → Web**. Name it, skip Hosting there, and copy the config values.
 2. `copy .env.example .env`, then fill in the values.
@@ -19,7 +19,7 @@ Built with Vite, React, TypeScript and chess.js. Data syncs through Firebase (Au
    npx firebase-tools login
    npm run deploy
    ```
-6. On the phone, open `https://blindfold-chess-app.web.app` in Chrome, then use **⋮ → Install app** (on iPhone: Safari → Share → Add to Home Screen). Sign in under Settings on each device.
+6. On the phone, open `https://blindfold-chess-app-9fab1.web.app` in Chrome, then use **⋮ → Install app** (on iPhone: Safari → Share → Add to Home Screen). Sign in under Settings on each device.
 
 ## Updating
 
