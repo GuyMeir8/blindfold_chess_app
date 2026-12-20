@@ -57,10 +57,10 @@ export type Round =
   | { type: 'bishop'; a: Square; c: Square; answers: Square[] }
   | { type: 'knight'; a: Square; c: Square; moves: number; example: Square[] };
 
-export const ROUNDS: Record<VisionDrill, number> = { find: 20, bishop: 10, knight: 10 };
 export const KNIGHT_MOVES = [2, 3, 4, 5];
 
-function makeRound(drill: VisionDrill, avoid: Set<Square>, knightMoves: number, upTo: boolean): Round {
+/** A new round, not starting on any of the `avoid` squares. */
+export function makeRound(drill: VisionDrill, avoid: Set<Square>, knightMoves: number, upTo: boolean): Round {
   const a = pick(ALL_SQUARES.filter(s => !avoid.has(s)));
   if (drill === 'find') return { type: 'find', target: a };
   if (drill === 'bishop') {
@@ -75,17 +75,4 @@ function makeRound(drill: VisionDrill, avoid: Set<Square>, knightMoves: number, 
   const want = Math.min(len, Math.max(...d.values()));
   const c = pick(ALL_SQUARES.filter(s => d.get(s) === want));
   return { type: 'knight', a, c, moves: d.get(c)!, example: knightPath(a, c) };
-}
-
-/** A session's rounds, without reusing a start square too soon. */
-export function makeSession(drill: VisionDrill, knightMoves: number, upTo = false): Round[] {
-  const rounds: Round[] = [];
-  const recent: Square[] = [];
-  for (let i = 0; i < ROUNDS[drill]; i++) {
-    const r = makeRound(drill, new Set(recent), knightMoves, upTo);
-    rounds.push(r);
-    recent.push(r.type === 'find' ? r.target : r.a);
-    if (recent.length > 12) recent.shift();
-  }
-  return rounds;
 }

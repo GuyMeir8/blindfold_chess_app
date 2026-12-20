@@ -5,7 +5,7 @@ import { Countdown, Segmented, Stepper } from '../components/Common';
 import { newId, useData } from '../lib/data';
 import { nextPosition, type Puzzle } from '../lib/puzzles';
 import { LineChart } from '../components/LineChart';
-import { PIECE_BANDS } from '../lib/stats';
+import { PIECE_BANDS, byDay } from '../lib/stats';
 import { fenToPlacement, type Placement } from '../lib/chess';
 import type { RetentionAttempt } from '../lib/types';
 
@@ -113,7 +113,7 @@ export function Retention() {
       <div className="screen">
         <h1>Retention</h1>
         <p className="lead">A real position appears for a few seconds. Then it’s gone, and you rebuild it on an empty board.</p>
-        <RetentionHistory />
+        <RetentionHistory prefer={min} />
         <div className="field">
           <label>Pieces on the board (kings included)</label>
           <div className="band-chips">
@@ -233,17 +233,35 @@ export function Retention() {
   );
 }
 
-function RetentionHistory() {
+/** One chart per piece count: daily accuracy at that count. */
+function RetentionHistory({ prefer }: { prefer: number }) {
   const { attempts } = useData();
   const xs = attempts.filter((a): a is RetentionAttempt => a.kind === 'retention').sort((a, b) => a.ts - b.ts);
+  const counts = [...new Set(xs.map(a => a.pieces))].sort((a, b) => a - b);
+  const fallback = counts.includes(prefer) ? prefer : xs.length ? xs[xs.length - 1].pieces : prefer;
+  const [picked, setPicked] = useState<number | null>(null);
+  const n = picked !== null && counts.includes(picked) ? picked : fallback;
+  const i = counts.indexOf(n);
+  const days = byDay(xs.filter(a => a.pieces === n), a => a.ts);
   return (
     <section className="card">
-      <div className="section-head"><h2>History</h2><span className="muted small">{xs.length} drill{xs.length === 1 ? '' : 's'}</span></div>
-      <LineChart height={170} dots={xs.length < 25} yMin={0} yMax={100} yFormat={v => `${Math.round(v)}%`} series={[
-        { name: 'Accuracy', color: 'var(--series-1)', points: xs.map(a => ({ x: a.ts, y: Math.round(a.correct / Math.max(1, a.total) * 100), note: `${a.correct}/${a.total}` })) },
-        { name: 'Pieces', color: 'var(--series-2)', relative: true, format: v => `${v} pcs`, points: xs.map(a => ({ x: a.ts, y: a.pieces })) },
-        { name: 'Look time', color: 'var(--series-3)', relative: true, format: v => `${v}s`, points: xs.map(a => ({ x: a.ts, y: a.viewSeconds })) },
+      <div className="section-head">
+        <h2>History</h2>
+        {counts.length > 0 && (
+          <div className="pager">
+            <button className="btn ghost small" disabled={i <= 0} onClick={() => setPicked(counts[i - 1])} aria-label="Fewer pieces">‹</button>
+            <span>{n} pieces</span>
+            <button className="btn ghost small" disabled={i >= counts.length - 1} onClick={() => setPicked(counts[i + 1])} aria-label="More pieces">›</button>
+          </div>
+        )}
+      </div>
+      <LineChart height={170} dots={days.length < 25} yMin={0} yMax={100} yFormat={v => `${Math.round(v)}%`} series={[
+        { name: 'Accuracy', color: 'var(--series-1)', points: days.map(d => {
+          const c = d.items.reduce((s, a) => s + a.correct, 0), t = d.items.reduce((s, a) => s + a.total, 0);
+          return { x: d.x, y: Math.round(c / Math.max(1, t) * 100), note: `${d.items.length} drill${d.items.length > 1 ? 's' : ''} · ${c}/${t} pieces` };
+        }) },
       ]} />
+      {counts.length > 1 && <div className="muted small">You have drills at {counts.join(', ')} pieces.</div>}
     </section>
   );
 }

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Square } from 'chess.js';
 import { Board, type Mark } from '../components/Board';
-import { Segmented } from '../components/Common';
-import { newId, useData } from '../lib/data';
+import { Countdown, Segmented, Stepper } from '../components/Common';
 import { LineChart } from '../components/LineChart';
-import { visionAcc, visionSessions } from '../lib/stats';
+import { newId, useData } from '../lib/data';
+import { byDay, visionAcc, visionSessions } from '../lib/stats';
 import { VISION_DRILLS, type VisionAttempt, type VisionDrill } from '../lib/types';
-import { KNIGHT_MOVES, ROUNDS, isKnightMove, knightDistances, makeSession, type Round } from '../lib/vision';
+import { KNIGHT_MOVES, isKnightMove, knightDistances, makeRound, type Round } from '../lib/vision';
 
 type Phase = 'menu' | 'run' | 'done';
 
@@ -15,13 +15,14 @@ interface Answer { ok: boolean; note?: string; text: string; marks?: Partial<Rec
 /** Remembers the chosen drill while the app is open. */
 let lastDrill: VisionDrill = 'find';
 
+const fmtTime = (s: number) => s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s}s`;
+
 export function Vision() {
-  const { attempts, settings, updateSettings, addAttempt } = useData();
+  const { settings, updateSettings, addAttempt } = useData();
   const [drill, setDrillState] = useState<VisionDrill>(lastDrill);
   const setDrill = (d: VisionDrill) => { lastDrill = d; setDrillState(d); };
   const [phase, setPhase] = useState<Phase>('menu');
-  const [rounds, setRounds] = useState<Round[]>([]);
-  const [idx, setIdx] = useState(0);
+  const [round, setRound] = useState<Round | null>(null);
   const [results, setResults] = useState<Answer[]>([]);
   const [answered, setAnswered] = useState<Answer | null>(null);
   const [entered, setEntered] = useState<Square[]>([]);
@@ -30,45 +31,69 @@ export function Vision() {
   const fileRef = useRef<string | null>(null);
   const setFile = (f: string | null) => { fileRef.current = f; setFileState(f); };
   const [side, setSide] = useState<'w' | 'b'>('w');
+  /** Fixed when the session starts: 0 = untimed practice. */
+  const [limit, setLimit] = useState(0);
   const started = useRef(0);
   const ended = useRef(0);
+  const recent = useRef<Square[]>([]);
+  const resultsRef = useRef<Answer[]>([]);
   const timer = useRef<number | undefined>(undefined);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
+  const seconds = settings.visionSeconds[drill];
+
+  function newRound() {
+    const r = makeRound(drill, new Set(recent.current), settings.knightMoves, settings.knightUpTo);
+    recent.current = [...recent.current, r.type === 'find' ? r.target : r.a].slice(-12);
+    setRound(r);
+  }
+
   function start() {
     window.clearTimeout(timer.current);
-    setRounds(makeSession(drill, settings.knightMoves, settings.knightUpTo));
-    setIdx(0); setResults([]); setAnswered(null); setEntered([]); setFile(null);
+    recent.current = [];
+    resultsRef.current = [];
+    setResults([]); setAnswered(null); setEntered([]); setFile(null);
     setSide(settings.visionSide === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : settings.visionSide);
+    setLimit(settings.visionTimed ? seconds : 0);
     started.current = Date.now();
+    newRound();
     setPhase('run');
   }
 
-  function advance(all: Answer[]) {
+  function finish() {
+    window.clearTimeout(timer.current);
+    ended.current = Date.now();
+    const all = resultsRef.current;
+    if (limit && all.length) {
+      const att: VisionAttempt = {
+        id: newId(), ts: ended.current, kind: 'vision', drill,
+        correct: all.filter(a => a.ok).length, total: all.length, rounds: all.length,
+        durationMs: limit * 1000, seconds: limit,
+        ...(drill === 'knight' ? { moves: settings.knightMoves, upTo: settings.knightUpTo } : {}),
+      };
+      addAttempt(att);
+    }
+    setPhase('done');
+  }
+
+  function next() {
     window.clearTimeout(timer.current);
     setAnswered(null); setEntered([]); setFile(null);
-    if (idx + 1 < rounds.length) { setIdx(i => i + 1); return; }
-    ended.current = Date.now();
-    const att: VisionAttempt = {
-      id: newId(), ts: ended.current, kind: 'vision', drill,
-      correct: all.filter(a => a.ok).length, total: all.length, rounds: all.length,
-      durationMs: ended.current - started.current,
-      ...(drill === 'knight' ? { moves: settings.knightMoves, upTo: settings.knightUpTo } : {}),
-    };
-    addAttempt(att);
-    setPhase('done');
+    newRound();
   }
 
   /** Record a round, moving on by itself after autoMs if given (otherwise Next is shown). */
   function answer(a: Answer, autoMs?: number) {
-    const all = [...results, a];
-    setResults(all);
+    resultsRef.current = [...resultsRef.current, a];
+    setResults(resultsRef.current);
     setAnswered(a);
-    if (autoMs !== undefined) timer.current = window.setTimeout(() => advance(all), autoMs);
+    if (autoMs !== undefined) timer.current = window.setTimeout(next, autoMs);
   }
 
-  const r = rounds[idx];
+  const r = round;
+  // Timed: a wrong answer shows the solution briefly while the clock runs on. Practice: Next when ready.
+  const wrongMs = limit ? 1800 : undefined;
 
   // On a computer, type squares (e.g. "d4") instead of using the keypad.
   useEffect(() => {
@@ -78,30 +103,30 @@ export function Vision() {
       if (/^[a-h]$/.test(k)) setFile(k);
       else if (/^[1-8]$/.test(k) && fileRef.current) enter(`${fileRef.current}${k}` as Square);
       else if (k === 'backspace' || k === 'escape') setFile(null);
-      else if (k === 'enter' && answered && !answered.ok) advance(results);
+      else if (k === 'enter' && answered && !answered.ok && !limit) next();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
 
   function tapFind(sq: Square) {
-    if (answered || r.type !== 'find') return;
+    if (answered || r?.type !== 'find') return;
     const ok = sq === r.target;
     answer({
       ok, note: ok ? undefined : `${r.target}: tapped ${sq}`, text: ok ? '' : `That was ${sq}`,
       marks: ok ? { [sq]: 'good' } : { [sq]: 'bad', [r.target]: 'good' },
-    }, ok ? 350 : 1300);
+    }, ok ? 250 : 1200);
   }
 
   /** A square typed for a route drill: checked as soon as it's entered. */
   function enter(sq: Square) {
-    if (answered || r.type === 'find') return;
+    if (answered || !r || r.type === 'find') return;
     setFile(null);
     if (r.type === 'bishop') {
       const ok = r.answers.includes(sq);
       const right = r.answers.join(' or ');
       answer({ ok, text: ok ? `${r.a} → ${sq} → ${r.c}` : `${sq} doesn’t work. ${r.a} → ${right} → ${r.c}`,
-        note: ok ? undefined : `${r.a} to ${r.c}: ${right}, not ${sq}` }, ok ? 700 : undefined);
+        note: ok ? undefined : `${r.a} to ${r.c}: ${right}, not ${sq}` }, ok ? 450 : wrongMs);
       return;
     }
     const path = [r.a, ...entered, sq];
@@ -110,11 +135,11 @@ export function Vision() {
     if (!ok) {
       const why = !isKnightMove(path[path.length - 2], sq) ? `${sq} isn’t a knight move from ${path[path.length - 2]}` : `${r.c} can’t be reached from ${sq} in ${left} more`;
       answer({ ok: false, text: `${why}. One route: ${r.example.join(' → ')}`,
-        note: `${r.a} to ${r.c}: ${r.example.join(' → ')} (you: ${path.join(' → ')})` });
+        note: `${r.a} to ${r.c}: ${r.example.join(' → ')} (you: ${path.join(' → ')})` }, wrongMs);
       return;
     }
     setEntered(path.slice(1));
-    if (left === 1) answer({ ok: true, text: [...path, r.c].join(' → ') }, 900);
+    if (left === 1) answer({ ok: true, text: [...path, r.c].join(' → ') }, 600);
   }
 
   if (phase === 'menu' || !r) {
@@ -123,19 +148,26 @@ export function Vision() {
         <h1>Board vision</h1>
         <p className="lead">Short warm-ups for seeing the board in your head.</p>
         <div className="mode-cards">
-          {VISION_DRILLS.map(d => {
-            const xs = visionSessions(attempts, d.id);
-            const last = xs[xs.length - 1];
-            return (
-              <button key={d.id} className={`mode-card ${drill === d.id ? 'on' : ''}`} onClick={() => setDrill(d.id)}>
-                <div className="mc-top"><span className="mc-name">{d.name}</span></div>
-                <div className="mc-desc">{d.desc}</div>
-                <div className="muted small">{last ? `Last: ${Math.round(visionAcc([last]) * 100)}% · ${xs.length} session${xs.length > 1 ? 's' : ''}` : `Not tried · ${ROUNDS[d.id]} rounds`}</div>
-              </button>
-            );
-          })}
+          {VISION_DRILLS.map(d => (
+            <button key={d.id} className={`mode-card ${drill === d.id ? 'on' : ''}`} onClick={() => setDrill(d.id)}>
+              <div className="mc-name">{d.name}</div>
+              <div className="mc-desc">{d.desc}</div>
+            </button>
+          ))}
         </div>
         <VisionHistory drill={drill} />
+        <div className="field row">
+          <label>Mode</label>
+          <Segmented value={settings.visionTimed ? 1 : 0} onChange={v => updateSettings({ visionTimed: v === 1 })}
+            options={[{ value: 1, label: 'Timed' }, { value: 0, label: 'Practice' }]} />
+        </div>
+        {settings.visionTimed
+          ? <div className="field row">
+              <label>Time</label>
+              <Stepper value={seconds} min={15} max={600} step={15} format={fmtTime}
+                onChange={v => updateSettings({ visionSeconds: { ...settings.visionSeconds, [drill]: v } })} />
+            </div>
+          : <div className="muted small">No clock and nothing saved: go at your own pace and stop when you like.</div>}
         {drill === 'find' && <>
           <div className="field row">
             <label>Board from</label>
@@ -160,26 +192,33 @@ export function Vision() {
               options={KNIGHT_MOVES.filter(n => !settings.knightUpTo || n > 2).map(n => ({ value: n, label: String(n) }))} />
           </div>
         </>}
-        <button className="btn primary block big" onClick={start}>Start · {VISION_DRILLS.find(d => d.id === drill)!.name}</button>
+        <button className="btn primary block big" onClick={start}>
+          Start{settings.visionTimed ? ` · ${fmtTime(seconds)}` : ' practice'}
+        </button>
       </div>
     );
   }
 
+  const right = results.filter(x => x.ok).length, wrong = results.length - right;
+
   if (phase === 'done') {
-    const correct = results.filter(x => x.ok).length;
-    const pct = correct / results.length;
     const mistakes = results.filter(x => x.note);
+    const pct = results.length ? right / results.length : 0;
+    const secs = limit || (ended.current - started.current) / 1000;
     return (
       <div className="screen drill">
         <div className="result-head">
-          <div className={`big-score ${pct >= 0.9 ? 'ok' : pct >= 0.6 ? 'mid' : 'bad'}`}>{correct}/{results.length}</div>
-          <div className="muted">{Math.round(pct * 100)}% · {((ended.current - started.current) / 1000 / results.length).toFixed(1)}s per round</div>
+          <div className={`big-score ${pct >= 0.9 ? 'ok' : pct >= 0.6 ? 'mid' : 'bad'}`}>{right}</div>
+          <div className="muted">
+            correct{wrong ? ` · ${wrong} wrong` : ''} · {limit ? `in ${fmtTime(limit)}` : `practice, ${fmtTime(Math.round(secs))}`}
+            {results.length > 0 && ` · ${(secs / results.length).toFixed(1)}s each`}
+          </div>
         </div>
         {mistakes.length > 0 ? (
           <ul className="review">
             {mistakes.map((m, i) => <li key={i} className="bad"><span>✗</span><div>{m.note}</div></li>)}
           </ul>
-        ) : <div className="feedback ok"><div className="fb-title">No mistakes</div></div>}
+        ) : results.length > 0 && <div className="feedback ok"><div className="fb-title">No mistakes</div></div>}
         <div className="btn-row">
           <button className="btn" onClick={() => setPhase('menu')}>Drills</button>
           <button className="btn primary" onClick={start}>Again</button>
@@ -194,12 +233,10 @@ export function Vision() {
     <div className="screen drill">
       <div className="drill-head">
         <button className="btn ghost small" onClick={() => { window.clearTimeout(timer.current); setPhase('menu'); }}>✕</button>
-        <span>{VISION_DRILLS.find(d => d.id === drill)!.name}</span>
-        <span className="muted">{idx + 1} / {rounds.length}</span>
+        <span className="tally"><span className="good-text">✓ {right}</span>{wrong > 0 && <span className="bad-text">✗ {wrong}</span>}</span>
+        {limit ? <span className="muted small">{VISION_DRILLS.find(d => d.id === drill)!.name}</span> : <button className="btn small" onClick={finish}>Done</button>}
       </div>
-      <div className="progress-dots">
-        {rounds.map((_, i) => <span key={i} className={i < results.length ? (results[i].ok ? 'ok' : 'bad') : i === idx ? 'cur' : ''} />)}
-      </div>
+      {limit > 0 && <Countdown seconds={limit} onDone={finish} />}
 
       {r.type === 'find' ? (
         <>
@@ -234,24 +271,29 @@ export function Vision() {
       {answered && answered.text && r.type !== 'find' && (
         <div className={`feedback ${answered.ok ? 'ok' : 'bad'}`}><div className="fb-title route-fb">{answered.ok ? '✓ ' : '✗ '}{answered.text}</div></div>
       )}
-      {answered && !answered.ok && r.type !== 'find' && (
-        <button className="btn primary block big" onClick={() => advance(results)}>{idx + 1 >= rounds.length ? 'See results' : 'Next'}</button>
+      {answered && !answered.ok && !limit && r.type !== 'find' && (
+        <button className="btn primary block big" onClick={next}>Next</button>
       )}
     </div>
   );
 }
 
+/** Timed sessions only, one point per day: average correct answers, with accuracy alongside. */
 function VisionHistory({ drill }: { drill: VisionDrill }) {
   const { attempts } = useData();
-  const xs = visionSessions(attempts, drill);
-  const note = (x: (typeof xs)[number]) => drill === 'knight' && x.moves ? `${x.upTo ? 'up to ' : ''}${x.moves} moves` : undefined;
+  const xs = visionSessions(attempts, drill).filter(x => x.seconds);
+  const days = byDay(xs, x => x.ts);
+  const limits = (ys: VisionAttempt[]) => [...new Set(ys.map(y => fmtTime(y.seconds!)))].join('/');
+  const knight = (ys: VisionAttempt[]) => drill === 'knight' ? [...new Set(ys.map(y => `${y.upTo ? 'up to ' : ''}${y.moves} moves`))].join(', ') : '';
   return (
     <section className="card">
-      <div className="section-head"><h2>{VISION_DRILLS.find(d => d.id === drill)!.name}: history</h2><span className="muted small">{xs.length} session{xs.length === 1 ? '' : 's'}</span></div>
-      <LineChart height={170} dots={xs.length < 25} yMin={0} yMax={100} yFormat={v => `${Math.round(v)}%`} series={[
-        { name: 'Accuracy', color: 'var(--series-1)', points: xs.map(x => ({ x: x.ts, y: Math.round(visionAcc([x]) * 100), note: note(x) })) },
-        { name: 'Time per round', color: 'var(--series-2)', relative: true, format: v => `${v.toFixed(1)}s`,
-          points: xs.map(x => ({ x: x.ts, y: Math.round(x.durationMs / 100 / x.rounds) / 10 })) },
+      <div className="section-head"><h2>{VISION_DRILLS.find(d => d.id === drill)!.name}: history</h2><span className="muted small">{xs.length} timed session{xs.length === 1 ? '' : 's'}</span></div>
+      <LineChart height={170} dots={days.length < 25} series={[
+        { name: 'Correct per session', color: 'var(--series-1)', format: v => String(Math.round(v * 10) / 10),
+          points: days.map(d => ({ x: d.x, y: Math.round(d.items.reduce((s, y) => s + y.correct, 0) / d.items.length * 10) / 10,
+            note: [`${d.items.length} session${d.items.length > 1 ? 's' : ''}`, limits(d.items), knight(d.items)].filter(Boolean).join(' · ') })) },
+        { name: 'Accuracy', color: 'var(--series-2)', relative: true, format: v => `${v}%`,
+          points: days.map(d => ({ x: d.x, y: Math.round(visionAcc(d.items) * 100) })) },
       ]} />
     </section>
   );

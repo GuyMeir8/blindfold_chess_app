@@ -3,6 +3,8 @@ import { pieceListLine } from '../lib/chess';
 import { PieceIcon } from './Board';
 
 /** Countdown bar; calls onDone when time is up. */
+const clock = (s: number) => s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s}s`;
+
 export function Countdown({ seconds, onDone }: { seconds: number; onDone: () => void }) {
   const [left, setLeft] = useState(seconds);
   const done = useRef(onDone);
@@ -21,7 +23,7 @@ export function Countdown({ seconds, onDone }: { seconds: number; onDone: () => 
   return (
     <div className="countdown">
       <div className="bar" style={{ transform: `scaleX(${left / seconds})` }} />
-      <span>{Math.ceil(left)}s</span>
+      <span>{clock(Math.ceil(left))}</span>
     </div>
   );
 }
@@ -59,13 +61,13 @@ export function Segmented<T extends string | number>({ value, options, onChange 
   );
 }
 
-export function Stepper({ value, min, max, step = 1, onChange, suffix = '' }: {
-  value: number; min: number; max: number; step?: number; onChange: (v: number) => void; suffix?: string;
+export function Stepper({ value, min, max, step = 1, onChange, suffix = '', format }: {
+  value: number; min: number; max: number; step?: number; onChange: (v: number) => void; suffix?: string; format?: (v: number) => string;
 }) {
   return (
     <div className="stepper">
       <button onClick={() => onChange(Math.max(min, value - step))} disabled={value <= min}>−</button>
-      <span>{value}{suffix}</span>
+      <span>{format ? format(value) : `${value}${suffix}`}</span>
       <button onClick={() => onChange(Math.min(max, value + step))} disabled={value >= max}>+</button>
     </div>
   );

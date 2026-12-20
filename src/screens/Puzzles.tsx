@@ -8,6 +8,7 @@ import { nextPuzzle, type Puzzle } from '../lib/puzzles';
 import { currentRating } from '../lib/rating';
 import { LineChart } from '../components/LineChart';
 import { puzzleRatingHistory } from '../lib/rating';
+import { byDay } from '../lib/stats';
 import { PUZZLE_MODES, type PuzzleAttempt, type PuzzleMode } from '../lib/types';
 
 type Phase = 'setup' | 'view' | 'solve' | 'result';
@@ -218,17 +219,20 @@ function PuzzleResult({ p, played, result, after, onNext, onSetup }: {
   );
 }
 
+/** One point per day: your rating at the end of the day, and how many you solved that day. */
 function PuzzleHistory({ mode }: { mode: PuzzleMode }) {
   const { attempts } = useData();
   const xs = attempts.filter((a): a is PuzzleAttempt => a.kind === 'puzzle' && a.mode === mode).sort((a, b) => a.ts - b.ts);
   const h = puzzleRatingHistory(attempts, mode);
+  const days = byDay(xs.map((a, i) => ({ a, rating: h[i].rating })), p => p.a.ts);
   return (
     <section className="card">
       <div className="section-head"><h2>{PUZZLE_MODES.find(m => m.id === mode)!.short}: history</h2><span className="muted small">{xs.length} puzzle{xs.length === 1 ? '' : 's'}</span></div>
-      <LineChart height={170} dots={xs.length < 25} series={[
-        { name: 'Your rating', color: 'var(--series-1)', points: h.map((p, i) => ({ x: p.ts, y: p.rating, note: `${xs[i].success ? '✓' : '✗'} puzzle ${xs[i].puzzleRating}` })) },
-        { name: 'Solved, last 10', color: 'var(--series-2)', relative: true, format: v => `${Math.round(v)}%`,
-          points: xs.map((a, i) => { const w = xs.slice(Math.max(0, i - 9), i + 1); return { x: a.ts, y: Math.round(w.filter(x => x.success).length / w.length * 100) }; }) },
+      <LineChart height={170} dots={days.length < 25} series={[
+        { name: 'Your rating', color: 'var(--series-1)', points: days.map(d => ({ x: d.x, y: d.items[d.items.length - 1].rating,
+          note: `${d.items.filter(p => p.a.success).length}/${d.items.length} solved` })) },
+        { name: 'Solved that day', color: 'var(--series-2)', relative: true, format: v => `${v}%`,
+          points: days.map(d => ({ x: d.x, y: Math.round(d.items.filter(p => p.a.success).length / d.items.length * 100) })) },
       ]} />
     </section>
   );

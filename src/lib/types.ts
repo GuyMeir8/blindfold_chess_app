@@ -50,6 +50,8 @@ export interface VisionAttempt {
   drill: VisionDrill;
   correct: number;
   total: number;
+  /** Time limit of a timed session (untimed practice is not saved). */
+  seconds?: number;
   /** Knight route length setting, for knight sessions (a maximum when upTo). */
   moves?: number;
   upTo?: boolean;
@@ -92,6 +94,9 @@ export interface Settings {
   knightMoves: number;
   /** Knight routes of 2 up to knightMoves moves, instead of exactly knightMoves. */
   knightUpTo: boolean;
+  /** Vision drills: answer as many as possible in a time limit, or practise untimed. */
+  visionTimed: boolean;
+  visionSeconds: Record<VisionDrill, number>;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -107,4 +112,6 @@ export const DEFAULT_SETTINGS: Settings = {
   visionCoords: false,
   knightMoves: 2,
   knightUpTo: false,
+  visionTimed: true,
+  visionSeconds: { find: 60, bishop: 90, knight: 120 },
 };

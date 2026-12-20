@@ -267,3 +267,9 @@ main { padding: calc(env(safe-area-inset-top) + 14px) 16px calc(var(--tabbar) + 
 
 .stat-row.two { grid-template-columns: repeat(2, 1fr); }
 .legend i.rel { width: 14px; height: 3px; border-radius: 2px; }.chev { color: var(--muted); font-size: 24px; }
+
+.tally { display: flex; gap: 14px; font-variant-numeric: tabular-nums; font-size: 18px; }
+.good-text { color: var(--good); } .bad-text { color: var(--bad); }
+.pager { display: flex; align-items: center; gap: 2px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pager .btn.ghost { font-size: 20px; padding: 2px 10px; color: var(--text); }
+.pager .btn.ghost:disabled { opacity: .25; }

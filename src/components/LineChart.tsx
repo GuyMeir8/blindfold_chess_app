@@ -57,9 +57,8 @@ export function LineChart({ series, height = 200, yFormat = v => String(Math.rou
   if (x0 === x1) { x0 -= 86400000; x1 += 86400000; }
   let y0 = yMin ?? Math.min(...ys), y1 = yMax ?? Math.max(...ys);
   if (yMin === undefined || yMax === undefined) { const m = (y1 - y0) * 0.1 || 20; if (yMin === undefined) y0 -= m; if (yMax === undefined) y1 += m; }
-  const xFormat = xFormatIn ?? (x1 - x0 < 2 * 86400000
-    ? (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-    : fmtDate);
+  // Always days: finer resolution doesn't help read progress.
+  const xFormat = xFormatIn ?? fmtDate;
   const X = (v: number) => pad.l + (v - x0) / (x1 - x0) * (w - pad.l - pad.r);
   const Y = (v: number) => pad.t + (1 - (v - y0) / (y1 - y0)) * (height - pad.t - pad.b);
   const yt = axisSeries.length ? niceTicks(y0, y1) : [];

@@ -10,3 +10,14 @@ export function visionSessions(attempts: Attempt[], drill?: VisionDrill): Vision
   return attempts.filter((a): a is VisionAttempt => a.kind === 'vision' && (!drill || a.drill === drill)).sort((a, b) => a.ts - b.ts);
 }
 export const visionAcc = (xs: VisionAttempt[]) => xs.reduce((s, a) => s + a.correct, 0) / Math.max(1, xs.reduce((s, a) => s + a.total, 0));
+
+/** Groups items by local calendar day; x is that day at noon. */
+export function byDay<T>(items: T[], ts: (t: T) => number): { x: number; items: T[] }[] {
+  const days = new Map<number, T[]>();
+  for (const it of items) {
+    const d = new Date(ts(it)); d.setHours(12, 0, 0, 0);
+    const k = d.getTime();
+    days.set(k, [...(days.get(k) ?? []), it]);
+  }
+  return [...days.entries()].sort((a, b) => a[0] - b[0]).map(([x, items]) => ({ x, items }));
+}
