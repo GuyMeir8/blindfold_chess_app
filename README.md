@@ -44,7 +44,7 @@ npm install
 npm run dev        # http://localhost:5173, also on your LAN for phone testing
 npm run puzzles    # re-sample public/puzzles.json from the Lichess puzzle DB (streams ~25 MB)
 npm run positions  # rebuild the Retention position bank (streams the whole Lichess puzzle DB;
-                   # bump VERSION in the script when you do, so devices fetch the new packs)
+                   # bump the version in the script and in src/lib/positions.ts when you do)
 ```
 
 Without a `.env`, the app runs local-only and stores data in the browser. Anything you record before signing in is uploaded on your first sign-in.

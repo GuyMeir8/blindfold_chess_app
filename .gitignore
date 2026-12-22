@@ -5,3 +5,5 @@ dist
 .firebase
 *.log
 *.tsbuildinfo
+# Private handoff between Claude sessions (memory, transcript)
+.handoff
