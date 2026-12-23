@@ -49,7 +49,3 @@ This project was moved. If `.handoff/` exists (git-ignored, private):
 - Claude's built-in browser can't register the live site's service worker; use the `preview` config to test it. Screenshots there may be cropped, so measure elements instead.
 - chess.js rejects positions without kings, so boards render through `fenToPlacement`.
 - Clear any fake test data from localStorage (`bct.*`) after browser testing.
-
-## Not verified yet (as of 2026-12-22)
-
-- The move to month documents went live on 2026-12-20 but couldn't be tested with the owner's account. The owner was asked to check that Progress still shows the full history, on the computer first and then the phone; no answer yet.
